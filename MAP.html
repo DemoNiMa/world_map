@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WHAT A VPN</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#02040a;--panel:rgba(8,13,26,0.97);--primary:#3b82f6;--border:rgba(59,130,246,0.18);--text:#fff;--dim:#64748b;--card:rgba(255,255,255,0.04)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+.app{display:flex;height:100vh}
+.map-wrap{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 40% 50%,#0d1829 0%,#02040a 70%)}
+.map-wrap::before{content:'';position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,0.025) 1px,transparent 1px);background-size:18px 18px;pointer-events:none;z-index:1}
+#worldMap{width:100%;height:100%;cursor:grab;display:block}
+#worldMap.grabbing{cursor:grabbing}
+
+.zoom-btns{position:absolute;bottom:24px;right:24px;display:flex;flex-direction:column;gap:6px;z-index:10}
+.zoom-btn{width:36px;height:36px;background:rgba(10,18,40,0.9);border:1px solid var(--border);border-radius:10px;color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s;user-select:none;line-height:1}
+.zoom-btn:hover{background:rgba(59,130,246,0.2);border-color:var(--primary)}
+.zoom-btn:active{transform:scale(.92)}
+
+.panel{width:360px;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--border);backdrop-filter:blur(30px);z-index:10}
+.panel-head{padding:22px 22px 18px;border-bottom:1px solid var(--border);flex-shrink:0}
+.stats-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--card);border:1px solid rgba(255,255,255,0.06);border-radius:14px;padding:12px 14px;text-align:center}
+.stat-val{font-size:22px;font-weight:800;color:var(--primary);line-height:1;filter:drop-shadow(0 0 6px rgba(59,130,246,.5))}
+.stat-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin-top:4px}
+
+.region-list{flex:1;overflow-y:auto;padding:12px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.region-list::-webkit-scrollbar{width:4px}
+.region-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.r-block{border-radius:14px;overflow:hidden;margin-bottom:8px;border:1px solid transparent;transition:border-color .3s}
+.r-block.open{border-color:var(--border)}
+.r-btn{width:100%;background:var(--card);border:none;color:var(--dim);padding:14px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:600;transition:.25s;text-align:left}
+.r-btn:hover{background:rgba(255,255,255,0.07);color:#fff}
+.r-block.open .r-btn{color:#fff;background:rgba(59,130,246,0.08)}
+.r-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.r-name{flex:1}
+.r-count{font-size:12px;font-weight:700;background:rgba(255,255,255,0.08);padding:3px 9px;border-radius:20px;color:var(--dim);transition:.25s}
+.r-block.open .r-count{background:rgba(59,130,246,0.2);color:var(--primary)}
+.r-arrow{font-size:11px;color:var(--dim);transition:transform .3s;flex-shrink:0}
+.r-block.open .r-arrow{transform:rotate(180deg)}
+.nodes-wrap{max-height:0;overflow:hidden;transition:max-height .4s cubic-bezier(.4,0,.2,1)}
+.r-block.open .nodes-wrap{max-height:600px}
+.nodes-inner{padding:6px 8px 10px;display:grid;grid-template-columns:1fr 1fr;gap:4px;background:rgba(0,0,0,0.25)}
+.node-chip{padding:8px 10px;border-radius:9px;font-size:12px;font-weight:500;color:#94a3b8;display:flex;align-items:center;gap:6px;cursor:pointer;transition:.2s;border:1px solid transparent}
+.node-chip:hover{color:#fff;background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.08)}
+.node-chip.active{color:#fff;background:rgba(59,130,246,0.15);border-color:rgba(59,130,246,0.4)}
+.node-chip .chip-dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex-shrink:0;opacity:.7}
+
+.map-tip{position:fixed;background:rgba(8,13,26,0.97);border:1px solid var(--primary);border-radius:14px;padding:14px 18px;z-index:200;display:none;pointer-events:none;backdrop-filter:blur(12px);box-shadow:0 8px 32px rgba(0,0,0,.7);min-width:160px;transform:translate(-50%,-115%)}
+.map-tip::after{content:'';position:absolute;bottom:-6px;left:50%;width:10px;height:10px;background:rgba(8,13,26,.97);border-right:1px solid var(--primary);border-bottom:1px solid var(--primary);transform:translateX(-50%) rotate(45deg)}
+.tip-name{font-size:15px;font-weight:700;color:#fff;margin-bottom:6px}
+.tip-status{display:flex;align-items:center;gap:6px;font-size:12px;color:#10b981;font-weight:500}
+.tip-dot{width:6px;height:6px;border-radius:50%;background:#10b981;animation:blink 1.4s infinite}
+.tip-region{font-size:11px;color:var(--dim);margin-top:4px}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+@media(max-width:800px){
+  .app{flex-direction:column}
+  .map-wrap{flex:1;min-height:0}
+  .panel{width:100%;border-left:none;border-top:1px solid var(--border);position:fixed;bottom:0;left:0;right:0;z-index:20;border-radius:22px 22px 0 0;max-height:60vh;transition:max-height .4s cubic-bezier(.4,0,.2,1)}
+  .panel.expanded{max-height:82vh}
+  .panel-handle{display:flex;justify-content:center;padding:10px 0 4px;cursor:pointer;flex-shrink:0}
+  .handle-bar{width:36px;height:4px;background:rgba(255,255,255,0.15);border-radius:2px}
+  .panel-head{padding:8px 18px 14px}
+  .nodes-inner{grid-template-columns:1fr 1fr 1fr}
+  .zoom-btns{bottom:auto;top:12px;right:12px}
+}
+@media(min-width:801px){.panel-handle{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="map-wrap">
+    <div id="worldMap"></div>
+    <div id="mapTip" class="map-tip"></div>
+    <div class="zoom-btns">
+      <div class="zoom-btn" id="zIn">+</div>
+      <div class="zoom-btn" id="zOut">−</div>
+      <div class="zoom-btn" id="zReset" style="font-size:13px">⊙</div>
+    </div>
+  </div>
+  <div class="panel" id="panel">
+    <div class="panel-handle" id="panelHandle"><div class="handle-bar"></div></div>
+    <div class="panel-head">
+      <div class="stats-row">
+        <div class="stat"><div class="stat-val" id="statCountries">0</div><div class="stat-lbl">Страны</div></div>
+        <div class="stat"><div class="stat-val" id="statNodes">0</div><div class="stat-lbl">Локации</div></div>
+      </div>
+    </div>
+    <div class="region-list" id="regionList"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+// ── DATA (из countries.json) ──────────────────────────────────────────────
+const data = [
+  { id:'eu', name:'Европа',            color:'#3b82f6', focus:[15,50],
+    countries:[276,250,826,528,380,724,752,578,203,616,756,56,372,620,348,100,642,440],
+    nodes:[{n:'London',c:[-0.12,51.50]},{n:'Manchester',c:[-2.24,53.48]},{n:'Frankfurt',c:[8.68,50.11]},{n:'Berlin',c:[13.40,52.52]},{n:'Amsterdam',c:[4.89,52.37]},{n:'Paris',c:[2.35,48.85]},{n:'Madrid',c:[-3.70,40.41]},{n:'Milan',c:[9.19,45.46]},{n:'Rome',c:[12.49,41.90]},{n:'Stockholm',c:[18.06,59.32]},{n:'Warsaw',c:[21.01,52.23]},{n:'Vienna',c:[16.37,48.20]},{n:'Zurich',c:[8.54,47.37]},{n:'Brussels',c:[4.35,50.85]},{n:'Dublin',c:[-6.26,53.34]},{n:'Lisbon',c:[-9.13,38.72]},{n:'Athens',c:[23.72,37.98]}]},
+  { id:'cis', name:'СНГ',              color:'#f97316', focus:[55,57],
+    countries:[643,398,112,804],
+    nodes:[{n:'Москва',c:[37.61,55.75]},{n:'Санкт-Петербург',c:[30.31,59.93]},{n:'Новосибирск',c:[82.93,54.99]},{n:'Алматы',c:[76.94,43.25]},{n:'Нур-Султан',c:[71.43,51.18]},{n:'Минск',c:[27.55,53.90]},{n:'Киев',c:[30.52,50.45]},{n:'Харьков',c:[36.25,49.99]}]},
+  { id:'na', name:'Сев. Америка',       color:'#8b5cf6', focus:[-95,40],
+    countries:[840,124,484],
+    nodes:[{n:'New York',c:[-74.00,40.71]},{n:'Los Angeles',c:[-118.24,34.05]},{n:'Chicago',c:[-87.62,41.87]},{n:'Miami',c:[-80.19,25.76]},{n:'Dallas',c:[-96.79,32.77]},{n:'Seattle',c:[-122.33,47.60]},{n:'Toronto',c:[-79.38,43.65]},{n:'Vancouver',c:[-123.12,49.28]},{n:'Mexico City',c:[-99.13,19.43]}]},
+  { id:'as', name:'Азия / Пацифик',     color:'#10b981', focus:[120,20],
+    countries:[392,410,702,344,36,158,554,764,458,608],
+    nodes:[{n:'Tokyo',c:[139.69,35.68]},{n:'Osaka',c:[135.50,34.69]},{n:'Seoul',c:[126.97,37.56]},{n:'Singapore',c:[103.81,1.35]},{n:'Hong Kong',c:[114.17,22.31]},{n:'Sydney',c:[151.20,-33.86]},{n:'Melbourne',c:[144.96,-37.81]},{n:'Bangkok',c:[100.50,13.75]},{n:'Manila',c:[120.98,14.59]}]},
+  { id:'me', name:'Бл. Восток / Индия', color:'#f59e0b', focus:[50,25],
+    countries:[784,376,682,792,356],
+    nodes:[{n:'Dubai',c:[55.27,25.20]},{n:'Tel Aviv',c:[34.78,32.08]},{n:'Istanbul',c:[28.97,41.00]},{n:'Mumbai',c:[72.87,19.07]},{n:'New Delhi',c:[77.20,28.61]}]},
+  { id:'sa', name:'Юж. Америка',        color:'#ec4899', focus:[-60,-20],
+    countries:[76,32,152,170,604],
+    nodes:[{n:'Sao Paulo',c:[-46.63,-23.55]},{n:'Buenos Aires',c:[-58.38,-34.60]},{n:'Santiago',c:[-70.64,-33.44]},{n:'Bogota',c:[-74.07,4.71]},{n:'Lima',c:[-77.04,-12.04]}]},
+  { id:'af', name:'Африка',             color:'#a78bfa', focus:[20,0],
+    countries:[710,566,818],
+    nodes:[{n:'Johannesburg',c:[28.04,-26.20]},{n:'Lagos',c:[3.37,6.52]},{n:'Cairo',c:[31.23,30.04]}]}
+];
+
+// ── АВТО-ПОДСЧЁТ ─────────────────────────────────────────────────────────
+const totalNodes     = data.reduce((s,r) => s + r.nodes.length, 0);
+const totalCountries = new Set(data.flatMap(r => r.countries)).size;
+document.getElementById('statNodes').textContent     = totalNodes;
+document.getElementById('statCountries').textContent = totalCountries;
+
+// ── SVG / ZOOM ────────────────────────────────────────────────────────────
+const W=1000, H=800;
+const svg   = d3.select("#worldMap").append("svg").attr("viewBox",`0 0 ${W} ${H}`);
+const gMain = svg.append("g");
+const proj  = d3.geoMercator().scale(160).translate([W/2, H/1.5]);
+const pathFn= d3.geoPath().projection(proj);
+
+const zoom = d3.zoom().scaleExtent([0.6,12])
+  .on("zoom", e => gMain.attr("transform", e.transform));
+svg.call(zoom).on("dblclick.zoom", null);
+svg.on("mousedown",()=>svg.classed("grabbing",true))
+   .on("mouseup mouseleave",()=>svg.classed("grabbing",false));
+
+function zoomTo(coords, scale, dur=900) {
+  const [nx,ny] = proj(coords);
+  svg.transition().duration(dur).ease(d3.easeCubicInOut)
+    .call(zoom.transform, d3.zoomIdentity.translate(W/2-nx*scale, H/2-ny*scale).scale(scale));
+}
+function resetZoom() {
+  svg.transition().duration(700).call(zoom.transform, d3.zoomIdentity);
+}
+
+document.getElementById('zIn').onclick    = ()=> svg.transition().duration(350).call(zoom.scaleBy, 1.6);
+document.getElementById('zOut').onclick   = ()=> svg.transition().duration(350).call(zoom.scaleBy, 0.625);
+document.getElementById('zReset').onclick = ()=>{ resetZoom(); resetMap(); closeAllBlocks(); };
+
+// ── ПАНЕЛЬ ────────────────────────────────────────────────────────────────
+const panel   = document.getElementById('panel');
+const listEl  = document.getElementById('regionList');
+document.getElementById('panelHandle').onclick = ()=> panel.classList.toggle('expanded');
+
+data.forEach(reg => {
+  const block = document.createElement('div');
+  block.className = 'r-block';
+  block.id = `rb-${reg.id}`;
+  block.innerHTML = `
+    <button class="r-btn" data-id="${reg.id}">
+      <span class="r-dot" style="background:${reg.color};box-shadow:0 0 8px ${reg.color}60"></span>
+      <span class="r-name">${reg.name}</span>
+      <span class="r-count">${reg.nodes.length}</span>
+      <span class="r-arrow">▼</span>
+    </button>
+    <div class="nodes-wrap">
+      <div class="nodes-inner">
+        ${reg.nodes.map(n=>`<div class="node-chip" data-node="${n.n}" data-reg="${reg.id}"><span class="chip-dot"></span>${n.n}</div>`).join('')}
+      </div>
+    </div>`;
+  listEl.appendChild(block);
+});
+
+listEl.addEventListener('click', e => {
+  const btn  = e.target.closest('.r-btn');
+  const chip = e.target.closest('.node-chip');
+
+  if (btn) {
+    const id    = btn.dataset.id;
+    const block = document.getElementById(`rb-${id}`);
+    const isOpen = block.classList.contains('open');
+    closeAllBlocks();
+    clearChips();
+    if (isOpen) {
+      // повторный клик — сброс
+      resetMap();
+      resetZoom();
+    } else {
+      block.classList.add('open');
+      highlightRegion(id);
+      const isMobile = window.innerWidth <= 800;
+      zoomTo(data.find(r=>r.id===id).focus, isMobile ? 2 : 2.4);
+    }
+  }
+
+  if (chip) {
+    const name  = chip.dataset.node;
+    const regId = chip.dataset.reg;
+    clearChips();
+    chip.classList.add('active');
+    chip.scrollIntoView({behavior:'smooth', block:'nearest'});
+    flyToNode(name, regId);
+    panel.classList.add('expanded');
+  }
+});
+
+function closeAllBlocks() { document.querySelectorAll('.r-block').forEach(b=>b.classList.remove('open')); }
+function clearChips()     { document.querySelectorAll('.node-chip').forEach(c=>c.classList.remove('active')); }
+
+// ── КАРТА ─────────────────────────────────────────────────────────────────
+// lookup: numericId → DOM-элемент (строится при init)
+const countryElMap = {};
+
+async function init() {
+  const world     = await d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");
+  const countries = topojson.feature(world, world.objects.countries).features;
+
+  // Рисуем страны и строим lookup по числовому id
+  gMain.append("g").selectAll("path")
+    .data(countries).enter().append("path")
+    .attr("d", pathFn)
+    .attr("class","country")
+    .style("fill","#0d1117")
+    .style("stroke","#1e2533")
+    .style("stroke-width","0.5")
+    .each(function(d) {
+      countryElMap[+d.id] = this; // ключ — число, без ведущих нулей
+    });
+
+  const linesG  = gMain.append("g");
+  const pointsG = gMain.append("g");
+
+  data.forEach(reg => {
+    const [cx,cy] = proj(reg.focus);
+    reg.nodes.forEach(node => {
+      const [nx,ny] = proj(node.c);
+      const dx=nx-cx, dy=ny-cy, dr=Math.sqrt(dx*dx+dy*dy)*1.4;
+
+      linesG.append("path")
+        .attr("d",`M${cx},${cy} A${dr},${dr} 0 0,1 ${nx},${ny}`)
+        .attr("class",`conn-line cl-${reg.id}`)
+        .style("fill","none").style("stroke",reg.color)
+        .style("stroke-width","0.7").style("opacity","0.08");
+
+      pointsG.append("circle")
+        .attr("cx",nx).attr("cy",ny).attr("r",2)
+        .attr("fill","none").attr("stroke",reg.color)
+        .attr("stroke-width","1.2").attr("class","pulse-ring")
+        .style("pointer-events","none");
+
+      pointsG.append("circle")
+        .attr("cx",nx).attr("cy",ny).attr("r",5)
+        .style("fill",reg.color).style("stroke","rgba(255,255,255,0.35)")
+        .style("stroke-width","0.8").style("cursor","pointer")
+        .attr("data-name",node.n).attr("data-reg",reg.id)
+        .on("mouseenter", ev => showTip(ev, node, reg))
+        .on("mouseleave", hideTip)
+        .on("click", ev => {
+          ev.stopPropagation();
+          showTip(ev, node, reg);
+          // открыть регион в панели
+          closeAllBlocks();
+          clearChips();
+          const block = document.getElementById(`rb-${reg.id}`);
+          block.classList.add('open');
+          const chip = block.querySelector(`[data-node="${node.n}"]`);
+          if (chip) { chip.classList.add('active'); chip.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+          panel.classList.add('expanded');
+          flashNode(nx, ny);
+        });
+
+      pointsG.append("circle")
+        .attr("cx",nx).attr("cy",ny).attr("r",2)
+        .style("fill","#fff").style("pointer-events","none");
+    });
+  });
+
+  svg.append("defs").append("style").text(
+    `@keyframes sp{0%{r:2;opacity:.8}100%{r:12;opacity:0}}.pulse-ring{animation:sp 2.4s ease-out infinite}`
+  );
+}
+
+// Подсвечивает страны региона через lookup
+function highlightRegion(id) {
+  const reg = data.find(r=>r.id===id);
+  // Сначала гасим все
+  Object.values(countryElMap).forEach(el => {
+    d3.select(el).transition().duration(400)
+      .style("fill","#050810").style("stroke","#0e1420");
+  });
+  d3.selectAll(".conn-line").transition().duration(400).style("opacity","0.02");
+  // Подсвечиваем нужные по числовому ключу
+  reg.countries.forEach(id => {
+    const el = countryElMap[id];
+    if (el) d3.select(el).transition().duration(500)
+      .style("fill", `${reg.color}25`).style("stroke", `${reg.color}90`);
+  });
+  d3.selectAll(`.cl-${reg.id}`).transition().duration(500).style("opacity","0.45");
+}
+
+// Сброс карты в начальный вид
+function resetMap() {
+  Object.values(countryElMap).forEach(el => {
+    d3.select(el).transition().duration(400)
+      .style("fill","#0d1117").style("stroke","#1e2533");
+  });
+  d3.selectAll(".conn-line").transition().duration(400).style("opacity","0.08");
+}
+
+function flyToNode(name, regId) {
+  const reg  = data.find(r=>r.id===regId);
+  const node = reg?.nodes.find(n=>n.n===name);
+  if (!node) return;
+  highlightRegion(regId);
+  const [nx,ny] = proj(node.c);
+  const scale = window.innerWidth <= 800 ? 4 : 5;
+  zoomTo(node.c, scale);
+  flashNode(...proj(node.c));
+}
+
+function flashNode(nx, ny) {
+  const ring = gMain.append("circle")
+    .attr("cx",nx).attr("cy",ny).attr("r",6)
+    .attr("fill","none").attr("stroke","#fff").attr("stroke-width","1.5")
+    .style("pointer-events","none");
+  ring.transition().duration(900).ease(d3.easeLinear)
+    .attr("r",18).style("opacity",0).remove();
+}
+
+// ── ТУЛТИП ────────────────────────────────────────────────────────────────
+function showTip(ev, node, reg) {
+  const tip = document.getElementById('mapTip');
+  tip.style.display = 'block';
+  tip.style.left = ev.clientX + 'px';
+  tip.style.top  = ev.clientY + 'px';
+  tip.innerHTML = `
+    <div class="tip-name">${node.n}</div>
+    <div class="tip-status"><span class="tip-dot"></span>Сервер онлайн</div>
+    <div class="tip-region" style="color:${reg.color}">${reg.name}</div>`;
+}
+function hideTip() { document.getElementById('mapTip').style.display='none'; }
+svg.on("click", hideTip);
+
+init();
+</script>
+</body>
+</html>
